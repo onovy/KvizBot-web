@@ -55,6 +55,12 @@ function my_auth_user() {
     }
 }
 
+// does the logged-in user have this permission?
+function has_perm($perm) {
+    global $auth;
+    return !empty($auth->{'perm_' . $perm});
+}
+
 function auth_show401() {
     global $smarty;
 

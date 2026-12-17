@@ -17,7 +17,16 @@
 <tr>
     <td>{$perms[sec1]->letter}</td>
     <td>{$perms[sec1]->name|escape}</td>
-    <td><a href='?idn={$idn}&amp;w=perm&amp;w2=del_perm&amp;perm_id={$perms[sec1]->id}' onClick="return confirm('Opravdu odebrat?');">Odebrat</a></td>
+    <td>
+{if $perms[sec1]->can_del}
+	<form method='post' action='perms.htm' onsubmit="return confirm('Opravdu odebrat?');">
+	<input type='hidden' name='w' value='perm' />
+	<input type='hidden' name='w2' value='del_perm' />
+	<input type='hidden' name='perm_id' value='{$perms[sec1]->id}' />
+	<input type='submit' value='Odebrat' />
+	</form>
+{/if}
+    </td>
 </tr>
 {/section}
 </table>
@@ -33,7 +42,7 @@
     <td>
 	<select name='perm'>
 {section name=sec1 loop=$perm_list}
-	    <option value='{$perm_list[sec1]->perm}'>{$perm_list[sec1]->name}</option>
+	    <option value='{$perm_list[sec1]->perm}'>{$perm_list[sec1]->name|escape}</option>
 {/section}
 	</select>
     </td>

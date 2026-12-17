@@ -1,5 +1,8 @@
 <?php
-if (!$auth->perm_p) {
+// p = manage permissions, h = set web passwords
+$perm_p=has_perm('p');
+$perm_h=has_perm('h');
+if (!$perm_p && !$perm_h) {
     error_notperm();
 }
 
@@ -9,29 +12,45 @@ $smarty->assign('menu','perms');
 
 // --- PERMISSION EDITOR ---
 if ($w=='perm') {
-    $w2=input_string('w2',array('','add_perm','del_perm'));
-
-    if (empty($_REQUEST['idn'])) {
-        $nick=input_string('nick');
-	$fa=db_fquery(sprintf(
-	    'SELECT id FROM nicks WHERE LOWER(nick)=LOWER("%s")',
-	    $nick
-	));
-	$idn=$fa[0];
-	if (empty($idn)) {
-	    show_error('Uživatel nenalezen!');
-	}
-    } else {
-	$idn=input_num('idn');
-	$fa=db_fquery(sprintf(
-	    'SELECT nick FROM nicks WHERE id=%d',
-	    $idn
-	));
-	$nick=$fa[0];
+    if (!$perm_p) {
+	error_notperm();
     }
+    $w2=input_array('w2',array('','add_perm','del_perm'));
+
+    // resolve the target user
+    if ($w2=='del_perm') {
+	// the target user is taken from the permission row itself
+	csrf_verify();
+	$perm_id=input_num('perm_id');
+	$del=db_fquery(sprintf(
+	    'SELECT perm,nick FROM perm WHERE id=%d',
+	    $perm_id
+	));
+	if (!$del) {
+	    show_error('Právo nenalezeno!');
+	}
+	$idn=(int)$del['nick'];
+    } else {
+	$idn=input_num_0('idn');
+	if ($idn==0) {
+	    $fa=db_fquery(sprintf(
+		'SELECT id FROM nicks WHERE LOWER(nick)=LOWER("%s")',
+		input_string('nick')
+	    ));
+	    $idn=(int)($fa[0] ?? 0);
+	}
+    }
+    $fa=db_fquery(sprintf(
+	'SELECT nick FROM nicks WHERE id=%d',
+	$idn
+    ));
+    if (!$fa) {
+	show_error('Uživatel nenalezen!');
+    }
+    $nick=$fa[0];
     $smarty->assign('nick',$nick);
     $smarty->assign('idn',$idn);
-    
+
     if ($idn == $auth->id) {
 	show_error('Nemůžete editovat práva sám sobě');
     }
@@ -40,24 +59,19 @@ if ($w=='perm') {
 	csrf_verify();
 	$perm=input_char('perm');
 
-	// verify that I have the right to grant this permission
-	$fa2=db_fquery(sprintf(
-	    'SELECT id FROM perm WHERE perm="%s" AND nick=%d',
-	    $perm,$auth->id
-	));
-	if (empty($fa2[0])) {
+	if (!has_perm($perm)) {
 	    smarty_message('Nemůžete přidělit právo, které sám nemáte', 'error');
 	} else {
-    	    // prevent duplicate permissions
+	    // prevent duplicate permissions
 	    $fa=db_fquery(sprintf(
 		'SELECT id FROM perm WHERE perm="%s" AND nick=%d',
 		$perm,$idn
 	    ));
 	    if (empty($fa[0])) {
-		$q=db_query(sprintf(
+		db_query(sprintf(
 		    'INSERT INTO perm (perm,nick) VALUES ("%s",%d)',
 		    $perm,$idn
-	        ));
+		));
 		smarty_message('Právo přidáno');
 	    } else {
 		smarty_message('Uživatel již toto právo má', 'error');
@@ -65,43 +79,36 @@ if ($w=='perm') {
 	}
     }
     if ($w2=='del_perm') {
-	csrf_verify();
-	$perm_id=input_num('perm_id');
-	
-	$fa=db_fquery(sprintf(	
-	    'SELECT perm,nick FROM perm WHERE id=%d',
-	    $perm_id
-	));
-	if ($fa['nick'] == $auth->id) {
-	    show_error('Nemůžete vzít právo sám sobě');
-	}
-	$fa2=db_fquery(sprintf(
-	    'SELECT id FROM perm WHERE perm="%s" AND nick=%d',
-	    $fa['perm'],$auth->id
-	));
-	if (empty($fa2[0])) {
+	if (!has_perm($del['perm'])) {
 	    smarty_message('Nemůžete odebrat úroveň práva, kterou sám nemáte', 'error');
 	} else {
-	    $q=db_query(sprintf(
+	    db_query(sprintf(
 		'DELETE FROM perm WHERE id=%d LIMIT 1',
 		$perm_id
 	    ));
 	    smarty_message('Právo odebráno');
 	}
-
     }
-    
+
+    // target user's permissions; only those I have can be removed
     $q=db_query(sprintf(
-	'SELECT perm.id,perm.perm AS letter,pn.name FROM perm LEFT JOIN nicks ON nicks.id=perm.nick LEFT JOIN perm_names pn ON pn.perm=perm.perm WHERE perm.nick=%d ORDER BY letter',
+	'SELECT perm.id,perm.perm AS letter,pn.name FROM perm LEFT JOIN perm_names pn ON pn.perm=perm.perm WHERE perm.nick=%d ORDER BY letter',
 	$idn
     ));
-    $smarty->assign('perms',sql2smarty($q,array('id','letter','name')));
+    $perms=sql2smarty($q,array('id','letter','name'));
+    foreach ($perms as $p) {
+	$p->can_del=has_perm($p->letter);
+    }
+    $smarty->assign('perms',$perms);
 
-    $q=db_query(
-	'SELECT perm,name FROM perm_names ORDER BY name'
-    );
-    $smarty->assign('perm_list',sql2smarty($q,array('perm','name')));
-    
+    // only permissions I have myself can be granted
+    $q=db_query('SELECT perm,name FROM perm_names ORDER BY name');
+    $perm_list=array_values(array_filter(
+	sql2smarty($q,array('perm','name')),
+	fn($p) => has_perm($p->perm)
+    ));
+    $smarty->assign('perm_list',$perm_list);
+
     $smarty->assign('main','perms_editor');
     $smarty->assign('title','Práva - editace');
     return;
@@ -109,15 +116,35 @@ if ($w=='perm') {
 
 // --- WEB PASSWORD SETTINGS ---
 if ($w=='pass') {
+    if (!$perm_h) {
+	error_notperm();
+    }
     csrf_verify();
     $nick=input_string('nick');
-    $passH = password_hash($_REQUEST['pass'], PASSWORD_ARGON2ID);
-    db_query(sprintf(
-	'UPDATE nicks SET pass2="%s" WHERE LOWER(nick)=LOWER("%s")',
-	db_escape_string($passH), $nick
-    ));
-    
-    smarty_message('Heslo nastaveno');
+    // raw on purpose: the password is only hashed, never interpolated into SQL
+    $pass=(string)($_POST['pass'] ?? '');
+    if ($pass==='') {
+	smarty_message('Heslo nesmí být prázdné', 'error');
+    } else {
+	$passH = password_hash($pass, PASSWORD_ARGON2ID);
+	db_query(sprintf(
+	    'UPDATE nicks SET pass2="%s" WHERE LOWER(nick)=LOWER("%s")',
+	    db_escape_string($passH), $nick
+	));
+	// the hash is salted, so an existing nick always counts as affected
+	if (db_affected_rows()>=1) {
+	    smarty_message('Heslo nastaveno');
+	} else {
+	    smarty_message('Uživatel nenalezen', 'error');
+	}
+    }
+}
+
+$smarty->assign('main','perms');
+$smarty->assign('title','Práva');
+
+if (!$perm_p) {
+    return;
 }
 
 // --- PERMISSIONS TABLE ---
@@ -170,5 +197,3 @@ $q=db_query(
     'SELECT perm AS level ,name FROM perm_names ORDER BY level'
 );
 $smarty->assign('perms_types',sql2smarty($q,array('level','name')));
-$smarty->assign('main','perms');
-$smarty->assign('title','Práva');
