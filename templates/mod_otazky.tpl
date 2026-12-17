@@ -54,7 +54,6 @@
 <h3>Schválení</h3>
 {$schvaleni_message|default:''}
 <form method='post'>
-<input type='hidden' name='w' value='schvaleni' />
 <table class='table'>
 <tr>
     <th></th>
@@ -77,7 +76,8 @@
     </tr>
 {/section}
 </table>
-<input type='submit' value='Schválit' />
+<button type='submit' name='w' value='schvaleni'>Schválit</button>
+<button type='submit' name='w' value='zamitnuti' onclick="return confirm('Opravdu zamítnout vybrané otázky?');">Zamítnout</button>
 </form>
 {/if}
 

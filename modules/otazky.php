@@ -21,10 +21,32 @@ function schval_otazku($id) {
     ));
 }
 
+function zamitni_otazku($id) {
+    $fa=db_fquery(sprintf(
+	'SELECT otazka FROM otazky WHERE id=%d AND schvaleni != 0',
+	$id
+    ));
+    if (!$fa) return;
+
+    if (($fa['otazka'] ?? '')=='') {
+	// new question (no live version yet): deactivate it, keep the proposal text
+	db_query(sprintf(
+	    'UPDATE otazky SET game=0,schvaleni=0 WHERE id=%d',
+	    $id
+	));
+    } else {
+	// change of an existing question: drop the proposed change, keep the live version
+	db_query(sprintf(
+	    'UPDATE otazky SET change_otazka="",change_odpoved="",change_tema=0,schvaleni=0 WHERE id=%d',
+	    $id
+	));
+    }
+}
+
 $smarty->assign('menu','otazky');
 $smarty->assign('title','Otázky');
 
-$w=input_array('w',array('','add','add2','schvaleni','id','search','edit','add_tema','stats','temata','list','del'));
+$w=input_array('w',array('','add','add2','schvaleni','zamitnuti','id','search','edit','add_tema','stats','temata','list','del'));
 if ($auth->perm_o ?? null) {
     if ($w=='add' || $w=='add2' || $w=='id') {
 	$smarty->assign('pravidla',get_text(3)); // Rules for writing questions
@@ -93,8 +115,9 @@ if ($auth->perm_o ?? null) {
 		$schvaleni=input_num('schvaleni');
 	    }
 	
+	    // a never-approved question deactivated by rejection is reactivated on resubmit
     	    db_query(sprintf(
-		'UPDATE otazky SET change_otazka="%s",change_odpoved="%s",change_tema=%d,schvaleni=%d,change_comment="%s" WHERE id=%d',
+		'UPDATE otazky SET change_otazka="%s",change_odpoved="%s",change_tema=%d,schvaleni=%d,change_comment="%s",game=IF(game=0 AND IFNULL(otazka,"")="",3,game) WHERE id=%d',
 		$otazka,$odpoved,$tema,$schvaleni == 0 ? -1 : $schvaleni,$comment,$id
 	    ));
 	
@@ -322,9 +345,10 @@ if ($auth->perm_a ?? null) {
     }
 }
 
-// perform actual approval
-if ($w=='schvaleni') {
+// perform actual approval or rejection
+if ($w=='schvaleni' || $w=='zamitnuti') {
     csrf_verify();
+    $zamitnout=($w=='zamitnuti');
     if ($auth->perm_a ?? null) {
 	$schvaleni_admin = ' OR schvaleni=-1';
     } else {
@@ -338,11 +362,15 @@ if ($w=='schvaleni') {
     while ($l=db_fetch_array($q)) {
 	$sch=input_checkbox($l['id']);
 	if ($sch) {
-	    schval_otazku($l['id']);
+	    if ($zamitnout) {
+		zamitni_otazku($l['id']);
+	    } else {
+		schval_otazku($l['id']);
+	    }
 	    $count++;
 	}
     }
-    $smarty->assign('schvaleni_message','<font color="green">Schváleno '.$count.' otázek</font>');
+    $smarty->assign('schvaleni_message','<font color="green">'.($zamitnout ? 'Zamítnuto' : 'Schváleno').' '.$count.' otázek</font>');
 }
 
 // approval queue
