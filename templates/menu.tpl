@@ -43,7 +43,7 @@
 {/if}
     <li><a href='hlasovani.htm' {if $menu=="hlasovani"}class="active"{/if}>HLASOVÁNÍ</a></li>
 {if $auth->id|default:0!=0}
-    {if $auth->perm_p|default:false || $auth->perm_h|default:false}
+    {if $auth->perm_p|default:false || $auth->perm_s|default:false}
     <li><a href='perms.htm' {if $menu=="perms"}class="active"{/if}>PRÁVA</a></li>
     {/if}
 {/if}

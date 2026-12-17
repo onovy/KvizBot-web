@@ -18,7 +18,7 @@
 </form>
 {/if}
 
-{if $auth->perm_h|default:false}
+{if $auth->perm_s|default:false}
 <h3>Nastavení hesla na web</h3>
 <form method='post' action='perms.htm'>
 <input type='hidden' name='w' value='pass' />

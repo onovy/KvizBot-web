@@ -1,8 +1,8 @@
 <?php
-// p = manage permissions, h = set web passwords
+// p = manage permissions, s = set web passwords
 $perm_p=has_perm('p');
-$perm_h=has_perm('h');
-if (!$perm_p && !$perm_h) {
+$perm_s=has_perm('s');
+if (!$perm_p && !$perm_s) {
     error_notperm();
 }
 
@@ -116,7 +116,7 @@ if ($w=='perm') {
 
 // --- WEB PASSWORD SETTINGS ---
 if ($w=='pass') {
-    if (!$perm_h) {
+    if (!$perm_s) {
 	error_notperm();
     }
     csrf_verify();
